@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reportes - Banco App</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+        .navbar {
+            background-color: #007bff;
+            padding: 15px 20px;
+            color: #fff;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .navbar h1 {
+            margin: 0;
+            font-size: 1.5em;
+        }
+        .navbar-links a {
+            color: #fff;
+            text-decoration: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            transition: background-color 0.3s ease;
+        }
+        .navbar-links a:hover {
+            background-color: #0056b3;
+        }
+        .container {
+            flex: 1;
+            max-width: 900px;
+            margin: 20px auto;
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        h2 {
+            color: #333;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        .btn-submit {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: background-color 0.3s ease;
+        }
+        .btn-submit:hover {
+            background-color: #0056b3;
+        }
+        .alert {
+            padding: 10px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+            color: #fff;
+            background-color: #28a745;
+        }
+        .card-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        .card {
+            background-color: #f8f9fa;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            flex: 1;
+            text-align: center;
+            min-width: 200px;
+        }
+        .card h3 {
+            margin-top: 0;
+            color: #555;
+        }
+        .card p {
+            font-size: 2em;
+            margin: 5px 0 0;
+            font-weight: bold;
+        }
+        .card.pago p { color: #dc3545; }
+        .card.deposito p { color: #28a745; }
+        .card.comision p { color: #ffc107; }
+        .transaction-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        .transaction-table th, .transaction-table td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        .transaction-table th {
+            background-color: #f2f2f2;
+            color: #333;
+        }
+        .transaction-table tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        .transaction-table tr:hover {
+            background-color: #f1f1f1;
+        }
+        footer {
+            background-color: #333;
+            color: #fff;
+            text-align: center;
+            padding: 15px 0;
+            margin-top: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <h1>Banco App</h1>
+        <div class="navbar-links">
+            <a href="{{ url_for('index') }}">Dashboard</a>
+            <a href="{{ url_for('transaccion') }}">Nueva Transacción</a>
+            <a href="{{ url_for('cuentas') }}">Mis Cuentas</a>
+            <a href="{{ url_for('reportes') }}">Reportes</a>
+            <a href="{{ url_for('logout') }}">Cerrar Sesión</a>
+        </div>
+    </div>
+    
+    <div class="container">
+        <h2>Generar Reportes Detallados</h2>
+        <form method="post" action="{{ url_for('reportes') }}">
+            <div class="form-group">
+                <label for="tipo_reporte">Selecciona el tipo de reporte:</label>
+                <select id="tipo_reporte" name="tipo_reporte">
+                    <option value="diario">Reporte del día</option>
+                    <option value="mensual">Reporte del mes</option>
+                </select>
+            </div>
+            <button type="submit" class="btn-submit">Generar Reporte</button>
+        </form>
+
+        {% if transacciones %}
+            <h2>Resumen del Reporte</h2>
+            <div class="card-container">
+                <div class="card deposito">
+                    <h3>Total de Depósitos</h3>
+                    <p>${{ "%.2f"|format(totales_por_tipo.get('Depósitos', 0)) }}</p>
+                </div>
+                <div class="card pago">
+                    <h3>Total de Pagos</h3>
+                    <p>${{ "%.2f"|format(totales_por_tipo.get('Pagos', 0)) }}</p>
+                </div>
+                <div class="card comision">
+                    <h3>Total de Comisiones</h3>
+                    <p>${{ "%.2f"|format(totales_por_tipo.get('Comisiones', 0)) }}</p>
+                </div>
+            </div>
+
+            <h2>Transacciones del Reporte</h2>
+            <table class="transaction-table">
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Tipo</th>
+                        <th>Cuenta</th>
+                        <th>Monto</th>
+                        <th>Comisión</th>
+                        <th>Destino</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for transaccion in transacciones %}
+                    <tr>
+                        <td>{{ transaccion.fecha.strftime('%Y-%m-%d %H:%M') }}</td>
+                        <td>{{ transaccion.tipo|capitalize }}</td>
+                        <td>{{ transaccion.cuenta.nombre }}</td>
+                        <td>${{ "%.2f"|format(transaccion.monto) }}</td>
+                        <td>${{ "%.2f"|format(transaccion.comision) }}</td>
+                        <td>{{ transaccion.destino }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p style="margin-top: 20px;">No se encontraron transacciones para el período seleccionado.</p>
+        {% endif %}
+    </div>
+    <footer>
+        <p>&copy; 2024 Banco App. Todos los derechos reservados.</p>
+    </footer>
+</body>
+</html>

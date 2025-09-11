@@ -11,17 +11,14 @@ __pycache__/
 .env
 instance/
 
-# 🧪 Archivos temporales o de prueba
-*.bak
-*.swp
-test_db.py
-test_imports.py
+Entorno virtual
+venv/
+.env
 
-# 🖥️ Editor y sistema
-.vscode/
-.DS_Store
-Thumbs.db
+Archivos de Python
+pycache/
+*.pyc
+*.pyo
 
-# baces de datos
-instance/
-*.db
+Base de datos
+pagos.db

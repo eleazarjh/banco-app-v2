@@ -1,0 +1,19 @@
+estructura de tu proyecto:
+
+app.py: El archivo principal de la aplicación.
+
+banco-app.postman_collection.json: El archivo de Postman para probar las rutas.
+
+instance/: La carpeta que contiene tu base de datos (pagos.db).
+
+models.py: El archivo que define las tablas de la base de datos.
+
+README.md: Un archivo de texto con información sobre el proyecto.
+
+requirements.txt: La lista de librerías necesarias.
+
+static/: La carpeta para archivos CSS y JS.
+
+templates/: La carpeta con los archivos HTML.
+
+__pycache__/, test_imports.py, test_db.py, .venv/: Archivos y carpetas generados por Python.
