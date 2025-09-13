@@ -11,6 +11,7 @@ import os
 import random
 import string
 import secrets
+from zoneinfo import ZoneInfo   # 👈 agregado para manejar zona horaria
 
 # Inicializa la aplicación Flask
 app = Flask(__name__)
@@ -50,7 +51,8 @@ class Pago(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     destino = db.Column(db.String(120), nullable=False)
     monto = db.Column(db.Float, nullable=False)
-    fecha = db.Column(db.DateTime, default=datetime.utcnow)
+    # 👇 Ahora guardamos la fecha en hora local de Lima
+    fecha = db.Column(db.DateTime, default=lambda: datetime.now(ZoneInfo("America/Lima")))
     categoria = db.Column(db.String(50), nullable=True)
     tipo = db.Column(db.String(50), nullable=False, default='pago')
     comision = db.Column(db.Float, nullable=False, default=0.0)
@@ -206,27 +208,25 @@ def reportes():
     if request.method == 'POST':
         tipo_reporte = request.form['tipo_reporte']
         
-        # Filtra las transacciones por el tipo de reporte seleccionado
+        # 🔹 Ahora usamos hora local de Lima
         if tipo_reporte == 'diario':
-            hoy = datetime.utcnow().date()
+            hoy = datetime.now(ZoneInfo("America/Lima")).date()
             transacciones = Pago.query.filter(
                 Pago.usuario_id == current_user.id,
                 func.strftime('%Y-%m-%d', Pago.fecha) == hoy.isoformat()
             ).order_by(Pago.fecha.desc()).all()
             
         elif tipo_reporte == 'mensual':
-            mes_actual = datetime.utcnow().date().strftime('%Y-%m')
+            mes_actual = datetime.now(ZoneInfo("America/Lima")).date().strftime('%Y-%m')
             transacciones = Pago.query.filter(
                 Pago.usuario_id == current_user.id,
                 func.strftime('%Y-%m', Pago.fecha) == mes_actual
             ).order_by(Pago.fecha.desc()).all()
         
-        # Calcula los totales de las transacciones filtradas
         total_pagos = sum(t.monto for t in transacciones if t.tipo == 'pago')
         total_depositos = sum(t.monto for t in transacciones if t.tipo == 'deposito')
         total_comisiones = sum(t.comision for t in transacciones)
 
-        # Prepara los datos para la plantilla
         totales_por_tipo = {
             'Pagos': total_pagos,
             'Depósitos': total_depositos,
@@ -246,7 +246,8 @@ def restablecer_contrasena():
         if usuario:
             token = secrets.token_hex(16)
             usuario.reset_token = token
-            usuario.reset_token_expiration = datetime.utcnow() + timedelta(hours=1)
+            # 🔹 Expira en 1 hora con hora local de Lima
+            usuario.reset_token_expiration = datetime.now(ZoneInfo("America/Lima")) + timedelta(hours=1)
             db.session.commit()
             flash('Se ha enviado un enlace para restablecer tu contraseña a tu correo electrónico.', 'success')
             return redirect(url_for('login'))
@@ -259,7 +260,7 @@ def restablecer_contrasena():
 def restablecer_con_token(token):
     usuario = Usuario.query.filter_by(reset_token=token).first()
     
-    if not usuario or usuario.reset_token_expiration < datetime.utcnow():
+    if not usuario or usuario.reset_token_expiration < datetime.now(ZoneInfo("America/Lima")):
         flash('El enlace para restablecer la contraseña no es válido o ha expirado.', 'danger')
         return redirect(url_for('login'))
     
