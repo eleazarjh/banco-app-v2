@@ -67,3 +67,76 @@ Reportes: Accede a /reportes para generar informes financieros.
 
 Desarrollador: Eleazar Jose Heredia Garcia 
 Gmail: eleazarjh@gmail.com contactelo por el numero de Telefono: +51973651500
+
+
+# 💳 Banco-app v2
+
+**Sistema bancario modular, automatizado y visualmente profesional.**  
+Diseñado para usuarios no técnicos, con enfoque en trazabilidad, experiencia de usuario y presentación moderna.
+
+---
+
+## 🚀 Características principales
+
+- ✅ Registro de transacciones (depósitos, pagos, comisiones)
+- 📊 Panel principal con resumen diario y saldos por cuenta
+- 📁 Generación de reportes `.txt` con formato profesional
+- 🔒 Cierre diario automático con limpieza visual
+- 🧠 Interfaz clara, adaptable y lista para expandirse
+
+---
+
+## 🖼 Capturas de pantalla
+
+> *(Aquí puedes subir imágenes del dashboard, historial y tarjetas visuales)*
+
+---
+
+## 🧩 Estructura del sistema
+banco-app/ ├── app.py ├── models.py ├── templates/ │   ├── base.html │   ├── index.html │   ├── historial.html 
+├── static/ │ ├── styles.css │   ├── dashboard.css ├── reportes/ │   └── [archivos generados por usuario]
+
+
+---
+
+## 🛠 Tecnologías utilizadas
+
+- Python + Flask
+- Jinja2 para plantillas
+- Bootstrap 5 + FontAwesome
+- SQLite (puede migrarse a PostgreSQL)
+- Animaciones CSS personalizadas
+
+---
+
+## 📦 Instalación
+
+```bash
+git clone https://github.com/eleazarjh/banco-app-v2.git
+cd banco-app-v2
+python -m venv .venv
+source .venv/bin/activate  # o .venv\Scripts\activate en Windows
+pip install -r requirements.txt
+python app.py
+
+🧠 Filosofía del proyecto
+Este sistema fue creado con visión de producto:
+- Modularidad y expansión sin romper la base
+- Presentación visual clara y profesional
+- Automatización útil para usuarios reales
+- Código limpio, comentado y adaptable
+
+📌 Próximas mejoras
+- [ ] Exportar historial en PDF
+- [ ] Dashboard con gráficos interactivos
+- [ ] Panel de administración por roles
+- [ ] API REST para integración externa
+
+👨‍💻 Autor
+Eleazar Jose Heredia Garcia
+Desarrollador autodidacta especializado en automatización, empaquetado profesional y 
+experiencia de usuario en sistemas Windows.
+“Cada módulo está pensado para ser útil, accesible y visualmente coherente.”
+Gmail: eleazarjh@gmail.com contactelo por el numero de Telefono: +51973651500
+
+

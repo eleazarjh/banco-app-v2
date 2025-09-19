@@ -1,0 +1,17 @@
+======================================================================
+                   REPORTE DIARIO DE TRANSACCIONES                    
+                         19/09/2025 11:29:00                          
+======================================================================
+
+Hora       Tipo            Monto   Comisión Cuenta          Destino         Categoría 
+----------------------------------------------------------------------
+08:48:58   DEPOSITO   $  1868.02 $     0.00 BCP BANCO DE CREDITO DEL PERU DEPÓSITO        —         
+08:49:53   DEPOSITO   $  1002.27 $     0.00 FINANCIERA CONFIANZA (AHORRO COMUN) DEPÓSITO        —         
+08:52:07   PAGO       $   200.00 $     2.00 FINANCIERA CONFIANZA (AHORRO COMUN) YAPE            —         
+08:56:03   DEPOSITO   $   177.28 $     0.00 FINANCIERA CONFIANZA (CORRESPONSAL) DEPÓSITO        —         
+09:22:38   PAGO       $   200.00 $     3.00 FINANCIERA CONFIANZA (AHORRO COMUN) YAPE            —         
+10:59:09   PAGO       $   160.00 $     2.00 FINANCIERA CONFIANZA (AHORRO COMUN) YAPE            —         
+11:27:47   DEPOSITO   $  1000.00 $    10.00 BCP BANCO DE CREDITO DEL PERU YAPE            —         
+
+======================================================================
+Fin del reporte

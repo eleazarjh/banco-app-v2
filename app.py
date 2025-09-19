@@ -1,33 +1,24 @@
-# Importaciones necesarias
-from flask import Flask, render_template, request, redirect, url_for, flash
+from flask import Flask, render_template, request, redirect, url_for, flash, send_file
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
 from datetime import datetime, timedelta
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func
-import base64
-import os
-import random
-import string
-import secrets
-from zoneinfo import ZoneInfo   # 👈 agregado para manejar zona horaria
+import base64, os, secrets
+from zoneinfo import ZoneInfo
 
-# Inicializa la aplicación Flask
 app = Flask(__name__)
-
-# Configuración de la aplicación
 app.config['SECRET_KEY'] = 'una_clave_secreta_muy_segura'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///pagos.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-# Inicializa la base de datos y el administrador de login
 db = SQLAlchemy(app)
 login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'login'
 
-# Modelo de usuarios y pagos
+# MODELOS
 class Usuario(UserMixin, db.Model):
     __tablename__ = 'usuarios'
     id = db.Column(db.Integer, primary_key=True)
@@ -51,7 +42,6 @@ class Pago(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     destino = db.Column(db.String(120), nullable=False)
     monto = db.Column(db.Float, nullable=False)
-    # 👇 Ahora guardamos la fecha en hora local de Lima
     fecha = db.Column(db.DateTime, default=lambda: datetime.now(ZoneInfo("America/Lima")))
     categoria = db.Column(db.String(50), nullable=True)
     tipo = db.Column(db.String(50), nullable=False, default='pago')
@@ -63,55 +53,61 @@ class Pago(db.Model):
 def load_user(user_id):
     return Usuario.query.get(int(user_id))
 
-# Rutas de la aplicación
+# RUTAS PRINCIPALES
 @app.route('/')
 @login_required
 def index():
     cuentas = CuentaBancaria.query.filter_by(usuario_id=current_user.id).all()
-    transacciones = Pago.query.filter_by(usuario_id=current_user.id).order_by(Pago.fecha.desc()).all()
+    hoy = datetime.now(ZoneInfo("America/Lima")).date()
+
+    # Mostrar solo transacciones del día actual
+    transacciones = Pago.query.filter(
+        Pago.usuario_id == current_user.id,
+        func.date(Pago.fecha) == hoy
+    ).order_by(Pago.fecha.desc()).all()
+
+    # Verificar si el último movimiento fue de un día anterior
+    ultima = Pago.query.filter_by(usuario_id=current_user.id).order_by(Pago.fecha.desc()).first()
+    cierre_realizado = ultima and ultima.fecha.date() < hoy
 
     saldo_total = sum(cuenta.saldo for cuenta in cuentas)
     total_depositos = sum(t.monto for t in transacciones if t.tipo == 'deposito')
     total_pagos = sum(t.monto for t in transacciones if t.tipo == 'pago')
     total_comisiones = sum(t.comision for t in transacciones)
 
-    return render_template('index.html', 
+    return render_template('index.html',
                            transacciones=transacciones,
                            cuentas=cuentas,
                            saldo_total=saldo_total,
                            total_depositos=total_depositos,
                            total_pagos=total_pagos,
-                           total_comisiones=total_comisiones)
+                           total_comisiones=total_comisiones,
+                           cierre_realizado=cierre_realizado)
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if current_user.is_authenticated:
         return redirect(url_for('index'))
-    
     if request.method == 'POST':
         username = request.form['username']
         password = request.form['password']
         usuario = Usuario.query.filter_by(username=username).first()
-        
         if usuario and check_password_hash(usuario.password, password):
             login_user(usuario)
             flash('¡Inicio de sesión exitoso!', 'success')
             return redirect(url_for('index'))
         else:
             flash('Nombre de usuario o contraseña incorrectos.', 'danger')
-            
     return render_template('login.html')
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     if current_user.is_authenticated:
         return redirect(url_for('index'))
-    
     if request.method == 'POST':
         username = request.form['username']
         password = request.form['password']
         hashed_password = generate_password_hash(password)
-        
         try:
             nuevo_usuario = Usuario(username=username, password=hashed_password)
             db.session.add(nuevo_usuario)
@@ -120,79 +116,84 @@ def register():
             return redirect(url_for('login'))
         except IntegrityError:
             db.session.rollback()
-            flash('El nombre de usuario ya existe. Por favor, elige otro.', 'danger')
-            
+            flash('El nombre de usuario ya existe.', 'danger')
     return render_template('register.html')
 
 @app.route('/logout')
 @login_required
 def logout():
     logout_user()
-    flash('Has cerrado sesión correctamente.', 'success')
+    flash('Sesión cerrada correctamente.', 'success')
     return redirect(url_for('login'))
 
 @app.route('/transaccion', methods=['GET', 'POST'])
 @login_required
 def transaccion():
     cuentas = CuentaBancaria.query.filter_by(usuario_id=current_user.id).all()
-    
     if request.method == 'POST':
         cuenta_id = request.form['cuenta_id']
         tipo = request.form['tipo']
         destino = request.form['destino']
-        monto = float(request.form['monto'])
-        comision = float(request.form['comision'])
-        
-        cuenta = CuentaBancaria.query.get(cuenta_id)
-        if not cuenta or cuenta.usuario_id != current_user.id:
-            flash('Cuenta bancaria no válida.', 'danger')
+        monto_str = request.form['monto']
+        comision_str = request.form['comision']
+
+        if not monto_str.strip() or not comision_str.strip():
+            flash('⚠️ Debes ingresar monto y comisión válidos.', 'warning')
             return redirect(url_for('transaccion'))
 
-        if tipo == 'deposito':
-            cuenta.saldo += monto
-        elif tipo == 'pago':
-            cuenta.saldo -= monto
-            
         try:
-            nueva_transaccion = Pago(
-                destino=destino,
-                monto=monto,
-                tipo=tipo,
-                comision=comision,
-                usuario_id=current_user.id,
-                cuenta_id=cuenta_id
-            )
+            monto = float(monto_str)
+            comision = float(comision_str)
+            cuenta = CuentaBancaria.query.get(cuenta_id)
+            if not cuenta or cuenta.usuario_id != current_user.id:
+                flash('Cuenta no válida.', 'danger')
+                return redirect(url_for('transaccion'))
+            if tipo == 'deposito':
+                cuenta.saldo += monto
+            elif tipo == 'pago':
+                cuenta.saldo -= monto
+
+            nueva_transaccion = Pago(destino=destino, monto=monto, tipo=tipo,
+                                     comision=comision, usuario_id=current_user.id,
+                                     cuenta_id=cuenta_id)
             db.session.add(nueva_transaccion)
             db.session.commit()
-            flash('Transacción registrada exitosamente.', 'success')
+            flash('✅ Transacción registrada correctamente.', 'success')
+        except ValueError:
+            flash('⚠️ Monto o comisión inválidos. Usa números válidos.', 'danger')
         except Exception as e:
             db.session.rollback()
-            flash(f'Error al registrar la transacción: {e}', 'danger')
+            flash(f'❌ Error inesperado: {e}', 'danger')
 
         return redirect(url_for('index'))
 
     return render_template('transaccion.html', cuentas=cuentas)
+
+    # gestión de cuentas bancarias
 
 @app.route('/cuentas', methods=['GET', 'POST'])
 @login_required
 def cuentas():
     if request.method == 'POST':
         nombre = request.form['nombre']
-        saldo_inicial = float(request.form['saldo_inicial'])
-        
+        saldo_inicial_str = request.form['saldo_inicial']
+
+        if not saldo_inicial_str.strip():
+            flash('⚠️ Debes ingresar un saldo inicial.', 'warning')
+            return redirect(url_for('cuentas'))
+
         try:
-            nueva_cuenta = CuentaBancaria(
-                nombre=nombre,
-                saldo=saldo_inicial,
-                usuario_id=current_user.id
-            )
+            saldo_inicial = float(saldo_inicial_str)
+            nueva_cuenta = CuentaBancaria(nombre=nombre, saldo=saldo_inicial, usuario_id=current_user.id)
             db.session.add(nueva_cuenta)
             db.session.commit()
-            flash('Cuenta bancaria agregada exitosamente.', 'success')
+            flash('✅ Cuenta agregada correctamente.', 'success')
+        except ValueError:
+            flash('⚠️ El saldo inicial debe ser un número válido.', 'danger')
         except Exception as e:
             db.session.rollback()
-            flash(f'Error al agregar la cuenta: {e}', 'danger')
-        
+            flash(f'❌ Error inesperado: {e}', 'danger')
+
         return redirect(url_for('cuentas'))
 
     cuentas_usuario = CuentaBancaria.query.filter_by(usuario_id=current_user.id).all()
@@ -203,78 +204,144 @@ def cuentas():
 def reportes():
     transacciones = []
     totales_por_tipo = {}
-    total_comisiones_reporte = 0.0
-
     if request.method == 'POST':
         tipo_reporte = request.form['tipo_reporte']
-        
-        # 🔹 Ahora usamos hora local de Lima
+        hoy = datetime.now(ZoneInfo("America/Lima")).date()
         if tipo_reporte == 'diario':
-            hoy = datetime.now(ZoneInfo("America/Lima")).date()
             transacciones = Pago.query.filter(
                 Pago.usuario_id == current_user.id,
-                func.strftime('%Y-%m-%d', Pago.fecha) == hoy.isoformat()
+                func.date(Pago.fecha) == hoy
             ).order_by(Pago.fecha.desc()).all()
-            
         elif tipo_reporte == 'mensual':
-            mes_actual = datetime.now(ZoneInfo("America/Lima")).date().strftime('%Y-%m')
+            mes_actual = hoy.strftime('%Y-%m')
             transacciones = Pago.query.filter(
                 Pago.usuario_id == current_user.id,
                 func.strftime('%Y-%m', Pago.fecha) == mes_actual
             ).order_by(Pago.fecha.desc()).all()
-        
-        total_pagos = sum(t.monto for t in transacciones if t.tipo == 'pago')
-        total_depositos = sum(t.monto for t in transacciones if t.tipo == 'deposito')
-        total_comisiones = sum(t.comision for t in transacciones)
-
         totales_por_tipo = {
-            'Pagos': total_pagos,
-            'Depósitos': total_depositos,
-            'Comisiones': total_comisiones
+            'Pagos': sum(t.monto for t in transacciones if t.tipo == 'pago'),
+            'Depósitos': sum(t.monto for t in transacciones if t.tipo == 'deposito'),
+            'Comisiones': sum(t.comision for t in transacciones)
         }
+    return render_template('reportes.html', transacciones=transacciones, totales_por_tipo=totales_por_tipo)
 
-    return render_template('reportes.html',
-                           transacciones=transacciones,
-                           totales_por_tipo=totales_por_tipo)
+ 
+    #cierre diario
+@app.route('/cierre_diario')
+@login_required
+def cierre_diario():
+    hoy = datetime.now(ZoneInfo("America/Lima")).date()
+    transacciones = Pago.query.filter(
+        Pago.usuario_id == current_user.id,
+        func.date(Pago.fecha) == hoy
+    ).all()
 
-@app.route('/restablecer_contrasena', methods=['GET', 'POST'])
-def restablecer_contrasena():
-    if request.method == 'POST':
-        username = request.form['username']
-        usuario = Usuario.query.filter_by(username=username).first()
-        
-        if usuario:
-            token = secrets.token_hex(16)
-            usuario.reset_token = token
-            # 🔹 Expira en 1 hora con hora local de Lima
-            usuario.reset_token_expiration = datetime.now(ZoneInfo("America/Lima")) + timedelta(hours=1)
-            db.session.commit()
-            flash('Se ha enviado un enlace para restablecer tu contraseña a tu correo electrónico.', 'success')
-            return redirect(url_for('login'))
-        else:
-            flash('Nombre de usuario no encontrado.', 'danger')
-            
-    return render_template('restablecer_contrasena.html')
+    # Aquí podrías consolidar saldos o marcar transacciones como cerradas
+    flash('✅ Cierre diario realizado correctamente.', 'success')
+    return redirect(url_for('index'))
 
-@app.route('/restablecer_contrasena/<token>', methods=['GET', 'POST'])
-def restablecer_con_token(token):
-    usuario = Usuario.query.filter_by(reset_token=token).first()
+    # generar reporte diario
+@app.route('/generar_reporte')
+@login_required
+def generar_reporte():
+    hoy = datetime.now(ZoneInfo("America/Lima")).date()
+    transacciones = Pago.query.filter(
+        Pago.usuario_id == current_user.id,
+        func.date(Pago.fecha) == hoy
+    ).order_by(Pago.fecha.asc()).all()
+
+    carpeta_usuario = os.path.join('reportes', current_user.username)
+    os.makedirs(carpeta_usuario, exist_ok=True)
+
+    nombre_archivo = f"reporte_{hoy.strftime('%Y%m%d')}_{datetime.now().strftime('%H%M%S')}.txt"
+    ruta_archivo = os.path.join(carpeta_usuario, nombre_archivo)
+
+    with open(ruta_archivo, 'w', encoding='utf-8') as f:
+        f.write("="*70 + "\n")
+        f.write(f"{'REPORTE DIARIO DE TRANSACCIONES':^70}\n")
+        f.write(f"{datetime.now().strftime('%d/%m/%Y %H:%M:%S'):^70}\n")
+        f.write("="*70 + "\n\n")
+
+        f.write(f"{'Hora':<10} {'Tipo':<10} {'Monto':>10} {'Comisión':>10} {'Cuenta':<15} {'Destino':<15} {'Categoría':<10}\n")
+        f.write("-"*70 + "\n")
+
+        for t in transacciones:
+            f.write(
+                f"{t.fecha.strftime('%H:%M:%S'):<10} "
+                f"{t.tipo.upper():<10} "
+                f"${t.monto:>9.2f} "
+                f"${t.comision:>9.2f} "
+                f"{(t.cuenta.nombre if t.cuenta else 'N/A'):<15} "
+                f"{t.destino:<15} "
+                f"{(t.categoria or '—'):<10}\n"
+            )
+
+        f.write("\n" + "="*70 + "\n")
+        f.write("Fin del reporte\n")
+
+    return send_file(ruta_archivo, as_attachment=True)
+
+    #historial de reportes
+@app.route('/historial')
+@login_required
+def historial():
+    hoy = datetime.now(ZoneInfo("America/Lima")).date()
+    transacciones = Pago.query.filter(
+        Pago.usuario_id == current_user.id,
+        func.date(Pago.fecha) < hoy
+    ).order_by(Pago.fecha.desc()).all()
+
+    return render_template('historial.html', transacciones=transacciones)
+
+@app.route('/exportar_historial')
+@login_required
+def exportar_historial():
+    fecha_inicio = request.args.get('fecha_inicio')
+    fecha_fin = request.args.get('fecha_fin')
+    hoy = datetime.now(ZoneInfo("America/Lima")).date()
+
+    query = Pago.query.filter(Pago.usuario_id == current_user.id)
+    if fecha_inicio:
+        query = query.filter(Pago.fecha >= datetime.strptime(fecha_inicio, '%Y-%m-%d'))
+    if fecha_fin:
+        query = query.filter(Pago.fecha <= datetime.strptime(fecha_fin, '%Y-%m-%d'))
+    else:
+        query = query.filter(func.date(Pago.fecha) < hoy)
+
+    transacciones = query.order_by(Pago.fecha.asc()).all()
+
+    carpeta_usuario = os.path.join('reportes', current_user.username)
+    os.makedirs(carpeta_usuario, exist_ok=True)
+
+    nombre_archivo = f"historial_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
+    ruta_archivo = os.path.join(carpeta_usuario, nombre_archivo)
+
+    with open(ruta_archivo, 'w', encoding='utf-8') as f:
+        f.write("="*70 + "\n")
+        f.write(f"{'HISTORIAL DE TRANSACCIONES':^70}\n")
+        f.write(f"{datetime.now().strftime('%d/%m/%Y %H:%M:%S'):^70}\n")
+        f.write("="*70 + "\n\n")
+
+        f.write(f"{'Fecha':<12} {'Hora':<10} {'Tipo':<10} {'Monto':>10} {'Comisión':>10} {'Cuenta':<15} {'Destino':<15} {'Categoría':<10}\n")
+        f.write("-"*70 + "\n")
+
+        for t in transacciones:
+            f.write(
+                f"{t.fecha.strftime('%d/%m/%Y'):<12} "
+                f"{t.fecha.strftime('%H:%M:%S'):<10} "
+                f"{t.tipo.upper():<10} "
+                f"${t.monto:>9.2f} "
+                f"${t.comision:>9.2f} "
+                f"{(t.cuenta.nombre if t.cuenta else 'N/A'):<15} "
+                f"{t.destino:<15} "
+                f"{(t.categoria or '—'):<10}\n"
+            )
+
+        f.write("\n" + "="*70 + "\n")
+        f.write("Fin del historial\n")
+
+    return send_file(ruta_archivo, as_attachment=True)    
     
-    if not usuario or usuario.reset_token_expiration < datetime.now(ZoneInfo("America/Lima")):
-        flash('El enlace para restablecer la contraseña no es válido o ha expirado.', 'danger')
-        return redirect(url_for('login'))
-    
-    if request.method == 'POST':
-        nueva_contrasena = request.form['nueva_contrasena']
-        usuario.password = generate_password_hash(nueva_contrasena)
-        usuario.reset_token = None
-        usuario.reset_token_expiration = None
-        db.session.commit()
-        flash('Tu contraseña ha sido restablecida exitosamente.', 'success')
-        return redirect(url_for('login'))
-        
-    return render_template('formulario_restablecer.html', token=token)
-
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
