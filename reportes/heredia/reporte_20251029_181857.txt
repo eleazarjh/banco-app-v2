@@ -1,0 +1,22 @@
+======================================================================
+                   REPORTE DIARIO DE TRANSACCIONES                    
+                         29/10/2025 18:18:57                          
+======================================================================
+
+Hora       Tipo            Monto   Comisión Cuenta          Destino         Categoría 
+----------------------------------------------------------------------
+17:21:47   DEPOSITO   $     8.00 $     0.00 BCP BANCO DE CREDITO DEL PERU YAPE            —         
+17:22:21   PAGO       $  1000.00 $    10.00 BCP BANCO DE CREDITO DEL PERU YAPE            —         
+17:23:38   PAGO       $   350.00 $     4.00 BCP BANCO DE CREDITO DEL PERU YAPE            —         
+17:24:02   PAGO       $   424.00 $     5.00 BCP BANCO DE CREDITO DEL PERU YAPE            —         
+17:24:54   PAGO       $   329.53 $     5.00 BCP BANCO DE CREDITO DEL PERU NATURA COSMETICOS —         
+17:25:58   PAGO       $   399.07 $     5.00 BCP BANCO DE CREDITO DEL PERU ESIKA COSMETICOS —         
+17:29:58   PAGO       $    15.00 $     1.50 BCP BANCO DE CREDITO DEL PERU RECARGA BITEL   —         
+17:31:34   PAGO       $     0.05 $     0.00 BCP BANCO DE CREDITO DEL PERU COMICION BANCO  —         
+17:33:08   PAGO       $   230.00 $     0.00 FINANCIERA CONFIANZA (AHORRO DIGITAL) TRANFERENCIA A AHORRO COMÚN  —         
+17:35:22   DEPOSITO   $   230.00 $     0.00 FINANCIERA CONFIANZA (AHORRO COMUN) TRANFERENCIA AHORRO DIGITAL —         
+17:35:56   PAGO       $   270.00 $     0.00 FINANCIERA CONFIANZA (AHORRO COMUN) PLIN            —         
+17:56:42   PAGO       $    10.00 $     1.00 BCP BANCO DE CREDITO DEL PERU RECARGA ENTEL   —         
+
+======================================================================
+Fin del reporte

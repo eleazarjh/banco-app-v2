@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func
 import base64, os, secrets
 from zoneinfo import ZoneInfo
+import os
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'una_clave_secreta_muy_segura'
@@ -51,7 +52,7 @@ class Pago(db.Model):
 
 @login_manager.user_loader
 def load_user(user_id):
-    return Usuario.query.get(int(user_id))
+    return db.session.get(Usuario, int(user_id))
 
 # RUTAS PRINCIPALES
 @app.route('/')
@@ -60,13 +61,11 @@ def index():
     cuentas = CuentaBancaria.query.filter_by(usuario_id=current_user.id).all()
     hoy = datetime.now(ZoneInfo("America/Lima")).date()
 
-    # Mostrar solo transacciones del día actual
     transacciones = Pago.query.filter(
         Pago.usuario_id == current_user.id,
         func.date(Pago.fecha) == hoy
     ).order_by(Pago.fecha.desc()).all()
 
-    # Verificar si el último movimiento fue de un día anterior
     ultima = Pago.query.filter_by(usuario_id=current_user.id).order_by(Pago.fecha.desc()).first()
     cierre_realizado = ultima and ultima.fecha.date() < hoy
 
@@ -144,10 +143,12 @@ def transaccion():
         try:
             monto = float(monto_str)
             comision = float(comision_str)
-            cuenta = CuentaBancaria.query.get(cuenta_id)
+            cuenta = db.session.get(CuentaBancaria, int(cuenta_id)) 
+
             if not cuenta or cuenta.usuario_id != current_user.id:
                 flash('Cuenta no válida.', 'danger')
                 return redirect(url_for('transaccion'))
+
             if tipo == 'deposito':
                 cuenta.saldo += monto
             elif tipo == 'pago':
@@ -160,17 +161,16 @@ def transaccion():
             db.session.commit()
             flash('✅ Transacción registrada correctamente.', 'success')
         except ValueError:
-            flash('⚠️ Monto o comisión inválidos. Usa números válidos.', 'danger')
+            flash('⚠️ Monto o comisión inválidos.', 'danger')
         except Exception as e:
             db.session.rollback()
-            flash(f'❌ Error inesperado: {e}', 'danger')
+            flash(f'❌ Error inesperado al procesar la transacción.', 'danger')
 
         return redirect(url_for('index'))
 
     return render_template('transaccion.html', cuentas=cuentas)
 
-    # gestión de cuentas bancarias
-
+# Gestión de cuentas bancarias
 @app.route('/cuentas', methods=['GET', 'POST'])
 @login_required
 def cuentas():
@@ -199,6 +199,61 @@ def cuentas():
     cuentas_usuario = CuentaBancaria.query.filter_by(usuario_id=current_user.id).all()
     return render_template('cuentas.html', cuentas=cuentas_usuario)
 
+# 🔹 Eliminar cuenta
+@app.route('/eliminar_cuenta/<int:cuenta_id>', methods=['POST'])
+@login_required
+def eliminar_cuenta(cuenta_id):
+    cuenta = db.session.get(CuentaBancaria, cuenta_id)
+
+    if not cuenta or cuenta.usuario_id != current_user.id:
+        flash('⚠️ Cuenta no encontrada o no pertenece al usuario actual.', 'warning')
+        return redirect(url_for('cuentas'))
+
+    if Pago.query.filter_by(cuenta_id=cuenta.id).count() > 0:
+        flash('❌ No se puede eliminar la cuenta porque tiene transacciones registradas.', 'danger')
+        return redirect(url_for('cuentas'))
+
+    try:
+        db.session.delete(cuenta)
+        db.session.commit()
+        flash('✅ Cuenta eliminada correctamente.', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'❌ Error al eliminar la cuenta: {e}', 'danger')
+
+    return redirect(url_for('cuentas'))
+
+# 🔹 Editar cuenta
+@app.route('/editar_cuenta/<int:cuenta_id>', methods=['GET', 'POST'])
+@login_required
+def editar_cuenta(cuenta_id):
+    cuenta = db.session.get(CuentaBancaria, cuenta_id)
+
+    if not cuenta or cuenta.usuario_id != current_user.id:
+        flash('⚠️ Cuenta no encontrada o no pertenece al usuario actual.', 'warning')
+        return redirect(url_for('cuentas'))
+
+    if request.method == 'POST':
+        nuevo_nombre = request.form['nombre']
+        nuevo_saldo_str = request.form['saldo']
+
+        try:
+            nuevo_saldo = float(nuevo_saldo_str)
+            cuenta.nombre = nuevo_nombre
+            cuenta.saldo = nuevo_saldo
+            db.session.commit()
+            flash('✅ Cuenta actualizada correctamente.', 'success')
+        except ValueError:
+            flash('⚠️ El saldo debe ser un número válido.', 'danger')
+        except Exception as e:
+            db.session.rollback()
+            flash(f'❌ Error al actualizar la cuenta: {e}', 'danger')
+
+        return redirect(url_for('cuentas'))
+
+    return render_template('editar_cuenta.html', cuenta=cuenta)
+
+# Reportes
 @app.route('/reportes', methods=['GET', 'POST'])
 @login_required
 def reportes():
@@ -225,8 +280,7 @@ def reportes():
         }
     return render_template('reportes.html', transacciones=transacciones, totales_por_tipo=totales_por_tipo)
 
- 
-    #cierre diario
+# Cierre diario
 @app.route('/cierre_diario')
 @login_required
 def cierre_diario():
@@ -235,12 +289,10 @@ def cierre_diario():
         Pago.usuario_id == current_user.id,
         func.date(Pago.fecha) == hoy
     ).all()
-
-    # Aquí podrías consolidar saldos o marcar transacciones como cerradas
     flash('✅ Cierre diario realizado correctamente.', 'success')
     return redirect(url_for('index'))
 
-    # generar reporte diario
+# Generar reporte
 @app.route('/generar_reporte')
 @login_required
 def generar_reporte():
@@ -281,7 +333,7 @@ def generar_reporte():
 
     return send_file(ruta_archivo, as_attachment=True)
 
-    #historial de reportes
+# Historial
 @app.route('/historial')
 @login_required
 def historial():
@@ -340,8 +392,8 @@ def exportar_historial():
         f.write("\n" + "="*70 + "\n")
         f.write("Fin del historial\n")
 
-    return send_file(ruta_archivo, as_attachment=True)    
-    
+    return send_file(ruta_archivo, as_attachment=True)
+
 if __name__ == '__main__':
     with app.app_context():
         db.create_all()
